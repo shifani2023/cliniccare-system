@@ -1,0 +1,89 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Dashboard - ClinicCare</title>
+  <style>
+    body {
+      font-family: Arial;
+      margin: 0;
+      background: #f3f8fa;
+      color: #18364d;
+    }
+    header {
+      background: linear-gradient(rgba(75, 85, 99, 0.78), rgba(55, 65, 81, 0.85)), url("images/Screenshot 2026-11-26 182250.png") no-repeat center center;
+      background-size: cover;
+      color: white;
+      padding: 20px 6%;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    header .btn, header button {
+      font-size: 16px;
+    }
+    main {
+      padding: 25px 6%;
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 15px;
+    }
+    .card {
+      background: white;
+      padding: 18px;
+      border-radius: 12px;
+      box-shadow: 0 3px 12px #0001;
+      margin-bottom: 15px;
+    }
+    button, .btn {
+      background: #043036;
+      color: white;
+      padding: 10px 14px;
+      border: 0;
+      border-radius: 7px;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    input, select, textarea {
+      padding: 10px;
+      border: 1px solid #ccd7df;
+      border-radius: 7px;
+      margin: 5px;
+      max-width: 100%;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: white;
+    }
+    td, th {
+      padding: 10px;
+      border-bottom: 1px solid #e1e9ee;
+      text-align: left;
+    }
+    #content {
+      margin-top: 20px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>ClinicCare Dashboard</h1>
+      <span id="welcome"></span>
+    </div>
+    <div>
+      <a class="btn" href="doctors.html">Find Doctors</a> 
+      <a class="btn" href="admin-manage.html">Manage Records (Admin)</a> 
+      <button id="logout">Logout</button>
+    </div>
+  </header>
+  <main>
+    <div id="content"></div>
+  </main>
+  <script src="js/app.js"></script>
+</body>
+</html>

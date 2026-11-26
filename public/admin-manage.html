@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Admin Record Management - ClinicCare</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: Arial;
+      background: #f2f7f9;
+      color: #19374c;
+      margin: 0;
+    }
+    header {
+      background: #0c6b78;
+      color: #fff;
+      padding: 18px 5%;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    main {
+      padding: 22px 5%;
+    }
+    .card {
+      background: #fff;
+      padding: 18px;
+      margin: 16px 0;
+      border-radius: 10px;
+      box-shadow: 0 3px 12px #0001;
+      overflow: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 750px;
+    }
+    th, td {
+      padding: 9px;
+      border-bottom: 1px solid #dce7eb;
+      text-align: left;
+      font-size: 13px;
+    }
+    th {
+      background: #eaf3f5;
+    }
+    input, select, textarea {
+      padding: 8px;
+      margin: 3px;
+      border: 1px solid #bdcdd5;
+      border-radius: 5px;
+    }
+    button, a.btn {
+      background: #0c6b78;
+      color: white;
+      border: 0;
+      border-radius: 5px;
+      padding: 8px 12px;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    button.cancel {
+      background: #647d88;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 5px;
+    }
+    .editor {
+      background: #eaf6f7;
+      padding: 15px;
+      margin-top: 12px;
+      border-radius: 8px;
+    }
+    .notice {
+      color: #526e7a;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ClinicCare — Admin Record Management</h1>
+    <div>
+      <a class="btn" href="dashboard.html">Dashboard</a> 
+      <button id="logout">Logout</button>
+    </div>
+  </header>
+  <main>
+    <p class="notice">Doctors, patients and appointments are managed in separate sections. Use Edit to update a record.</p>
+    <section class="card">
+      <h2>Doctor Records</h2>
+      <div id="doctors"></div>
+      <div id="doctorEditor"></div>
+    </section>
+    <section class="card">
+      <h2>Patient Records</h2>
+      <div id="patients"></div>
+      <div id="patientEditor"></div>
+    </section>
+    <section class="card">
+      <h2>Appointment Records</h2>
+      <div id="appointments"></div>
+      <div id="appointmentEditor"></div>
+    </section>
+  </main>
+  <script src="js/admin-manage.js"></script>
+</body>
+</html>
