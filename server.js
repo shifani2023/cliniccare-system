@@ -63,52 +63,36 @@ function checkDoctorAvailability(availabilityText, dateStr, timeStr) {
   if (!availabilityText) return { valid: true };
   const text = availabilityText.toLowerCase();
 
-  const day = new Date(`${dateStr}T00:00:00`).getDay(); // 0=Sun .. 6=Sat
+  const day = new Date(`${dateStr}T00:00:00`).getDay();
   const dayNames = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
   const fullDayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const chosenDayName = fullDayNames[day];
 
-  // Check day ranges like Mon-Fri or Mon–Fri, or keywords like Weekdays / Weekends
   if (text.includes('weekday') || /mon\s*[-–]\s*fri/.test(text)) {
     if (day === 0 || day === 6) {
-      return {
-        valid: false,
-        message: `Doctor is unavailable on ${chosenDayName}s. Available schedule: ${availabilityText}.`
-      };
+      return { valid: false, message: `Doctor is unavailable on ${chosenDayName}s. Available schedule: ${availabilityText}.` };
     }
   } else if (text.includes('weekend') || /sat\s*[-–]\s*sun/.test(text)) {
     if (day !== 0 && day !== 6) {
-      return {
-        valid: false,
-        message: `Doctor is only available on weekends (${availabilityText}), not on ${chosenDayName}s.`
-      };
+      return { valid: false, message: `Doctor is only available on weekends (${availabilityText}), not on ${chosenDayName}s.` };
     }
   } else {
     const dayRangeMatch = text.match(/\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*\s*[-–]\s*(sun|mon|tue|wed|thu|fri|sat)[a-z]*/);
     if (dayRangeMatch) {
       const startDay = dayNames.indexOf(dayRangeMatch[1]);
       const endDay = dayNames.indexOf(dayRangeMatch[2]);
-      const inRange = startDay <= endDay
-        ? (day >= startDay && day <= endDay)
-        : (day >= startDay || day <= endDay);
+      const inRange = startDay <= endDay ? (day >= startDay && day <= endDay) : (day >= startDay || day <= endDay);
       if (!inRange) {
-        return {
-          valid: false,
-          message: `Doctor is unavailable on ${chosenDayName}s. Available schedule: ${availabilityText}.`
-        };
+        return { valid: false, message: `Doctor is unavailable on ${chosenDayName}s. Available schedule: ${availabilityText}.` };
       }
     } else {
       const mentionedDays = dayNames.filter((d, i) => text.includes(d) || text.includes(fullDayNames[i].toLowerCase()));
       if (mentionedDays.length > 0 && !mentionedDays.includes(dayNames[day])) {
-        return {
-          valid: false,
-          message: `Doctor is unavailable on ${chosenDayName}s. Available schedule: ${availabilityText}.`
-        };
+        return { valid: false, message: `Doctor is unavailable on ${chosenDayName}s. Available schedule: ${availabilityText}.` };
       }
     }
   }
 
-  // Check time range supporting both 12-hour (3:30 PM – 6:30 PM) and 24-hour (09:00-16:00)
   const timeMatch = availabilityText.match(/(\d{1,2}:\d{2}\s*(?:AM|PM)?)\s*[-–to]+\s*(\d{1,2}:\d{2}\s*(?:AM|PM)?)/i);
   if (timeMatch) {
     const startMins = parseTimeToMins(timeMatch[1]);
@@ -116,10 +100,7 @@ function checkDoctorAvailability(availabilityText, dateStr, timeStr) {
     const chosenMins = parseTimeToMins(timeStr.slice(0, 5));
     if (startMins !== null && endMins !== null && chosenMins !== null) {
       if (chosenMins < startMins || chosenMins > endMins) {
-        return {
-          valid: false,
-          message: `Selected time (${timeStr.slice(0, 5)}) is outside the doctor's available hours (${timeMatch[1].trim()} – ${timeMatch[2].trim()}).`
-        };
+        return { valid: false, message: `Selected time (${timeStr.slice(0, 5)}) is outside the doctor's available hours (${timeMatch[1].trim()} – ${timeMatch[2].trim()}).` };
       }
     }
   }
@@ -159,28 +140,24 @@ app.post('/api/register', asyncRoute(async (req, res) => {
       'INSERT INTO users(full_name,email,phone,password_hash,role) VALUES(?,?,?,?,?)',
       [full_name.trim(), email.trim().toLowerCase(), phone || null, hash, 'patient']
     );
-    const user = {
-      id: r.insertId,
-      full_name: full_name.trim(),
-      email: email.trim().toLowerCase(),
-      role: 'patient',
-      phone: phone || null
-    };
-    req.session.user = user;
-    res.json({ user });
-  } catch (e) {
-    if (e.code === 'ER_DUP_ENTRY') {
-      return res.status(409).json({ error: 'An account with this email already exists.' });
+    if (!req.session.user || req.session.user.role !== 'admin') {
+      req.session.user = { id: r.insertId, full_name: full_name.trim(), email: email.trim().toLowerCase(), role: 'patient', phone: phone || null };
     }
+    res.json({ user: req.session.user });
+  } catch (e) {
+    if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'An account with this email already exists.' });
     throw e;
   }
 }));
 
 app.post('/api/login', asyncRoute(async (req, res) => {
   const { email, password } = req.body;
-  const [rows] = await pool.query('SELECT * FROM users WHERE email=? AND active=1', [email?.trim().toLowerCase()]);
+  const [rows] = await pool.query('SELECT * FROM users WHERE email=?', [email?.trim().toLowerCase()]);
   if (!rows.length || !await bcrypt.compare(password || '', rows[0].password_hash)) {
     return res.status(401).json({ error: 'Invalid email or password.' });
+  }
+  if (rows[0].active === 0 || rows[0].active === false) {
+    return res.status(403).json({ error: 'Your account has been temporarily blocked.' });
   }
   req.session.user = safeUser(rows[0]);
   res.json({ user: req.session.user });
@@ -189,7 +166,7 @@ app.post('/api/login', asyncRoute(async (req, res) => {
 app.post('/api/logout', (req, res) => req.session.destroy(() => res.json({ ok: true })));
 
 app.get('/api/doctors', asyncRoute(async (req, res) => {
-  const q = `SELECT u.id,u.full_name,u.email,d.specialization,d.clinic_name,d.consultation_type,d.fee,d.availability_text
+  const q = `SELECT u.id,u.full_name,u.email,d.specialization,d.clinic_name,d.consultation_type,d.fee,d.availability_text,u.phone
              FROM users u JOIN doctor_profiles d ON d.user_id=u.id WHERE u.active=1`;
   const [rows] = await pool.query(q);
   const term = (req.query.q || '').toLowerCase();
@@ -202,10 +179,11 @@ app.get('/api/services', asyncRoute(async (req, res) => {
 }));
 
 app.post('/api/appointments', requireRole('patient'), asyncRoute(async (req, res) => {
-  const { doctor_id, service_id, appointment_date, appointment_time, consultation_type, patient_note } = req.body;
+  const { doctor_id, appointment_date, appointment_time, consultation_type, patient_note } = req.body;
   if (!doctor_id || !appointment_date || !appointment_time) {
     return res.status(400).json({ error: 'Please select a doctor, date, and time.' });
   }
+
   const dateTime = new Date(`${appointment_date}T${appointment_time}`);
   if (Number.isNaN(dateTime.getTime()) || dateTime <= new Date()) {
     return res.status(400).json({ error: 'Please choose a future appointment date and time.' });
@@ -222,11 +200,12 @@ app.post('/api/appointments', requireRole('patient'), asyncRoute(async (req, res
 
   try {
     const [r] = await pool.query(
-      `INSERT INTO appointments(patient_id,doctor_id,service_id,appointment_date,appointment_time,consultation_type,patient_note)
-       VALUES(?,?,?,?,?,?,?)`,
-      [req.session.user.id, doctor_id, service_id || null, appointment_date, appointment_time, consultation_type || 'In-person', patient_note || null]
+      `INSERT INTO appointments(patient_id,doctor_id,appointment_date,appointment_time,consultation_type,patient_note)
+       VALUES(?,?,?,?,?,?)`,
+      [req.session.user.id, doctor_id, appointment_date, appointment_time, consultation_type || 'In-person', patient_note || null]
     );
-    res.json({ id: r.insertId, message: 'Appointment request submitted.' });
+
+    res.json({ id: r.insertId, message: 'Appointment request submitted successfully.' });
   } catch (e) {
     if (e.code === 'ER_DUP_ENTRY') {
       return res.status(409).json({ error: 'This doctor is already booked at that date and time. Please select a different time slot.' });
@@ -246,9 +225,9 @@ app.get('/api/appointments', requireAuth, asyncRoute(async (req, res) => {
     args = [u.id];
   }
   const [rows] = await pool.query(
-    `SELECT a.*,p.full_name AS patient_name,d.full_name AS doctor_name,s.service_name
+    `SELECT a.*,p.full_name AS patient_name,p.email AS patient_email,d.full_name AS doctor_name
      FROM appointments a JOIN users p ON p.id=a.patient_id JOIN users d ON d.id=a.doctor_id
-     LEFT JOIN services s ON s.id=a.service_id ${where} ORDER BY a.appointment_date DESC,a.appointment_time DESC`,
+     ${where} ORDER BY a.appointment_date ASC, a.appointment_time ASC`,
     args
   );
   res.json(rows);
@@ -265,20 +244,21 @@ app.patch('/api/appointments/:id/cancel', requireAuth, asyncRoute(async (req, re
   if (a.status === 'Completed') {
     return res.status(400).json({ error: 'Completed appointments cannot be cancelled.' });
   }
-  const at = new Date(`${a.appointment_date.toISOString?.().slice(0, 10) || a.appointment_date}T${a.appointment_time}`);
-  if (at - new Date() < 24 * 60 * 60 * 1000 && u.role !== 'admin') {
-    return res.status(400).json({ error: 'Cancellation is restricted within 24 hours of the appointment.' });
-  }
   await pool.query("UPDATE appointments SET status='Cancelled' WHERE id=?", [a.id]);
   res.json({ ok: true });
 }));
 
 app.patch('/api/appointments/:id/status', requireRole('doctor', 'admin'), asyncRoute(async (req, res) => {
   const { status } = req.body;
+  const u = req.session.user;
+
+  if (u.role === 'doctor' && status !== 'Completed') {
+    return res.status(403).json({ error: 'Doctors can only mark appointments as Completed.' });
+  }
   if (!['Confirmed', 'Completed', 'Cancelled'].includes(status)) {
     return res.status(400).json({ error: 'Invalid status.' });
   }
-  const u = req.session.user;
+
   await pool.query('UPDATE appointments SET status=? WHERE id=? AND (?="admin" OR doctor_id=?)', [status, req.params.id, u.role, u.id]);
   res.json({ ok: true });
 }));
@@ -297,9 +277,13 @@ app.post('/api/support', requireAuth, asyncRoute(async (req, res) => {
   res.json({ ok: true });
 }));
 
-app.get('/api/support', requireRole('admin'), asyncRoute(async (req, res) => {
-  const [r] = await pool.query(`SELECT m.*,u.full_name,u.email FROM support_messages m JOIN users u ON u.id=m.user_id ORDER BY m.created_at DESC`);
-  res.json(r);
+app.post('/api/admin/appointments/:id/notify', requireRole('admin'), asyncRoute(async (req, res) => {
+  res.json({ ok: true, message: 'Notification notice updated.' });
+}));
+
+app.delete('/api/admin/appointments/:id', requireRole('admin'), asyncRoute(async (req, res) => {
+  await pool.query('DELETE FROM appointments WHERE id=?', [req.params.id]);
+  res.json({ ok: true });
 }));
 
 app.get('/api/admin/summary', requireRole('admin'), asyncRoute(async (req, res) => {
@@ -307,7 +291,53 @@ app.get('/api/admin/summary', requireRole('admin'), asyncRoute(async (req, res) 
   const [[doctors]] = await pool.query("SELECT COUNT(*) total FROM users WHERE role='doctor'");
   const [[appointments]] = await pool.query('SELECT COUNT(*) total FROM appointments');
   const [[pending]] = await pool.query("SELECT COUNT(*) total FROM appointments WHERE status='Pending'");
-  res.json({ users: users.total, doctors: doctors.total, appointments: appointments.total, pending: pending.total });
+  const [[revenue]] = await pool.query(`
+    SELECT SUM(d.fee) total_revenue 
+    FROM appointments a 
+    JOIN doctor_profiles d ON d.user_id = a.doctor_id 
+    WHERE a.status IN ('Confirmed', 'Completed')
+  `);
+  res.json({ 
+    users: users.total, 
+    doctors: doctors.total, 
+    appointments: appointments.total, 
+    pending: pending.total,
+    revenue: revenue.total_revenue || 0
+  });
+}));
+
+app.get('/api/admin/users', requireRole('admin'), asyncRoute(async (req, res) => {
+  const [r] = await pool.query(
+    `SELECT u.id, u.full_name, u.email, u.phone, u.role, u.active, u.created_at,
+            d.specialization, d.clinic_name, d.consultation_type, d.fee, d.availability_text
+     FROM users u LEFT JOIN doctor_profiles d ON d.user_id = u.id ORDER BY u.created_at DESC`
+  );
+  res.json(r);
+}));
+
+app.delete('/api/admin/users/:id', requireRole('admin'), asyncRoute(async (req, res) => {
+  if (Number(req.params.id) === req.session.user.id) {
+    return res.status(400).json({ error: 'You cannot delete your own admin account.' });
+  }
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.query('DELETE FROM doctor_profiles WHERE user_id=?', [req.params.id]);
+    await conn.query('DELETE FROM appointments WHERE patient_id=? OR doctor_id=?', [req.params.id, req.params.id]);
+    await conn.query('DELETE FROM users WHERE id=?', [req.params.id]);
+    await conn.commit();
+    res.json({ ok: true });
+  } catch (e) {
+    await conn.rollback();
+    throw e;
+  } finally {
+    conn.release();
+  }
+}));
+
+app.patch('/api/admin/users/:id/toggle', requireRole('admin'), asyncRoute(async (req, res) => {
+  await pool.query('UPDATE users SET active=NOT active WHERE id=? AND id<>?', [req.params.id, req.session.user.id]);
+  res.json({ ok: true });
 }));
 
 app.post('/api/admin/doctors', requireRole('admin'), asyncRoute(async (req, res) => {
@@ -335,65 +365,31 @@ app.post('/api/admin/doctors', requireRole('admin'), asyncRoute(async (req, res)
   }
 }));
 
-app.get('/api/admin/users', requireRole('admin'), asyncRoute(async (req, res) => {
-  const [r] = await pool.query('SELECT id,full_name,email,role,active,created_at FROM users ORDER BY created_at DESC');
-  res.json(r);
-}));
-
-app.patch('/api/admin/users/:id/toggle', requireRole('admin'), asyncRoute(async (req, res) => {
-  await pool.query('UPDATE users SET active=NOT active WHERE id=? AND id<>?', [req.params.id, req.session.user.id]);
-  res.json({ ok: true });
-}));
-
-// ADMIN RECORD MANAGEMENT API: separated doctor, patient and appointment records
-app.get('/api/admin/doctors', requireRole('admin'), asyncRoute(async (req, res) => {
-  const [r] = await pool.query(
-    `SELECT u.id,u.full_name,u.email,u.phone,u.active,d.specialization,d.clinic_name,d.consultation_type,d.fee,d.availability_text
-     FROM users u JOIN doctor_profiles d ON d.user_id=u.id WHERE u.role='doctor' ORDER BY u.full_name`
-  );
-  res.json(r);
-}));
-
-app.get('/api/admin/patients', requireRole('admin'), asyncRoute(async (req, res) => {
-  const [r] = await pool.query("SELECT id,full_name,email,phone,active,created_at FROM users WHERE role='patient' ORDER BY full_name");
-  res.json(r);
-}));
-
 app.put('/api/admin/doctors/:id', requireRole('admin'), asyncRoute(async (req, res) => {
   const { full_name, email, phone, specialization, clinic_name, consultation_type, fee, availability_text } = req.body;
-  if (!full_name || !email || !specialization) {
-    return res.status(400).json({ error: 'Name, email and specialization are required.' });
-  }
-  const c = await pool.getConnection();
+  const conn = await pool.getConnection();
   try {
-    await c.beginTransaction();
-    const [u] = await c.query("UPDATE users SET full_name=?,email=?,phone=? WHERE id=? AND role='doctor'", [full_name, email, phone || null, req.params.id]);
-    if (!u.affectedRows) {
-      await c.rollback();
-      return res.status(404).json({ error: 'Doctor not found.' });
-    }
-    await c.query(
-      'UPDATE doctor_profiles SET specialization=?,clinic_name=?,consultation_type=?,fee=?,availability_text=? WHERE user_id=?',
+    await conn.beginTransaction();
+    await conn.query('UPDATE users SET full_name=?, email=?, phone=? WHERE id=? AND role="doctor"', [full_name, email, phone || null, req.params.id]);
+    await conn.query(
+      'UPDATE doctor_profiles SET specialization=?, clinic_name=?, consultation_type=?, fee=?, availability_text=? WHERE user_id=?',
       [specialization, clinic_name || '', consultation_type || 'In-person', fee || 0, availability_text || '', req.params.id]
     );
-    await c.commit();
+    await conn.commit();
     res.json({ ok: true });
   } catch (e) {
-    await c.rollback();
+    await conn.rollback();
     if (e.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Email already exists.' });
     throw e;
   } finally {
-    c.release();
+    conn.release();
   }
 }));
 
 app.put('/api/admin/patients/:id', requireRole('admin'), asyncRoute(async (req, res) => {
   const { full_name, email, phone } = req.body;
-  if (!full_name || !email) {
-    return res.status(400).json({ error: 'Name and email are required.' });
-  }
   try {
-    const [r] = await pool.query("UPDATE users SET full_name=?,email=?,phone=? WHERE id=? AND role='patient'", [full_name, email, phone || null, req.params.id]);
+    const [r] = await pool.query('UPDATE users SET full_name=?, email=?, phone=? WHERE id=? AND role="patient"', [full_name, email, phone || null, req.params.id]);
     if (!r.affectedRows) return res.status(404).json({ error: 'Patient not found.' });
     res.json({ ok: true });
   } catch (e) {
@@ -402,27 +398,9 @@ app.put('/api/admin/patients/:id', requireRole('admin'), asyncRoute(async (req, 
   }
 }));
 
-app.put('/api/admin/appointments/:id', requireRole('admin'), asyncRoute(async (req, res) => {
-  const { patient_id, doctor_id, service_id, appointment_date, appointment_time, consultation_type, status, patient_note } = req.body;
-  if (!patient_id || !doctor_id || !appointment_date || !appointment_time || !status) {
-    return res.status(400).json({ error: 'Patient, doctor, date, time and status are required.' });
-  }
-  if (!['Pending', 'Confirmed', 'Cancelled', 'Completed'].includes(status)) {
-    return res.status(400).json({ error: 'Invalid status.' });
-  }
-  try {
-    const [r] = await pool.query(
-      'UPDATE appointments SET patient_id=?,doctor_id=?,service_id=?,appointment_date=?,appointment_time=?,consultation_type=?,status=?,patient_note=? WHERE id=?',
-      [patient_id, doctor_id, service_id || null, appointment_date, appointment_time, consultation_type || 'In-person', status, patient_note || null, req.params.id]
-    );
-    if (!r.affectedRows) return res.status(404).json({ error: 'Appointment not found.' });
-    res.json({ ok: true });
-  } catch (e) {
-    if (e.code === 'ER_DUP_ENTRY') {
-      return res.status(409).json({ error: 'This doctor already has an appointment at this time.' });
-    }
-    throw e;
-  }
+app.get('/api/support', requireRole('admin'), asyncRoute(async (req, res) => {
+  const [r] = await pool.query(`SELECT m.*,u.full_name,u.email FROM support_messages m JOIN users u ON u.id=m.user_id ORDER BY m.created_at DESC`);
+  res.json(r);
 }));
 
 app.use((err, req, res, next) => {
